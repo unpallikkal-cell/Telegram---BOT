@@ -1,8 +1,9 @@
+import os
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
 # ================= TOKEN =================
-TOKEN = "8501265572:AAF927SYgV10nzRWlgltlBCd2wHCWk7GOMA"
+TOKEN = os.getenv("TOKEN")
 
 # ================= DATABASE =================
 QUALIFICATION_DB = {
@@ -41,7 +42,6 @@ def parse_experience_years(exp_text):
     except:
         return 0
 
-
 def match_qualification(edu, profession):
     edu_lower = edu.lower()
     db = QUALIFICATION_DB.get(profession, {})
@@ -56,7 +56,6 @@ def match_qualification(edu, profession):
             return {"type": "gp_track", "rules": db["non_specialist"]}
 
     return {"type": "unknown", "rules": {}}
-
 
 # ================= DECISION ENGINE =================
 def dhp_decision_engine(data):
@@ -74,12 +73,10 @@ def dhp_decision_engine(data):
     risk_score = 0
     notes = []
 
-    # License
     if lic in ["lic_no", "lic_exp"]:
         risk_score += 2
         notes.append("No active license")
 
-    # Experience
     if exp_years < 2:
         risk_score += 2
         notes.append("Very low experience")
@@ -87,12 +84,10 @@ def dhp_decision_engine(data):
         risk_score += 1
         notes.append("Moderate experience")
 
-    # Practice
     if prac == "prac_no":
         risk_score += 1
         notes.append("Not practicing")
 
-    # Gap
     if gap == "gap_high":
         risk_score += 3
         notes.append("Gap >1 year")
@@ -100,7 +95,6 @@ def dhp_decision_engine(data):
         risk_score += 1
         notes.append("Minor gap")
 
-    # Risk level
     if risk_score >= 5:
         risk = "High Risk"
     elif risk_score >= 3:
@@ -147,7 +141,7 @@ def dhp_decision_engine(data):
 
         else:
             pathway = "Qualification not recognized clearly"
-            title = "Manual Review"
+            title = "Manual Review Required"
             notes.append("Unknown qualification")
 
     return {
@@ -184,13 +178,11 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data['flow'] = data
         context.user_data['step'] = 'education'
 
-        await query.edit_message_text(
-            "Enter your qualification:\nExample: India, MD Medicine, 2018"
-        )
+        await query.edit_message_text("Enter qualification (Example: India, MD Medicine, 2018)")
 
     elif data == 'next_exp':
         context.user_data['step'] = 'experience'
-        await query.edit_message_text("Enter experience (e.g., 2019-2023)")
+        await query.edit_message_text("Enter experience (Example: 2019-2023)")
 
     elif data in ['lic_yes', 'lic_no', 'lic_exp']:
         context.user_data['license'] = data
@@ -222,13 +214,10 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"📊 Assessment\n\n"
             f"Qualification: {context.user_data.get('education')}\n"
             f"Experience: {context.user_data.get('experience')} ({result['exp_years']} yrs)\n\n"
-
             f"Risk: {result['risk']}\n"
-            f"Notes: {', '.join(result['notes'])}\n\n"
-
+            f"Notes: {', '.join(result['notes']) if result['notes'] else 'None'}\n\n"
             f"Pathway: {result['pathway']}\n"
             f"Title: {result['title']}\n\n"
-
             "⚠️ Final decision depends on DHP/MOPH"
         )
 
@@ -243,7 +232,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data['education'] = text
 
         keyboard = [[InlineKeyboardButton("Continue", callback_data='next_exp')]]
-
         await update.message.reply_text("Saved. Continue:", reply_markup=InlineKeyboardMarkup(keyboard))
 
     elif step == 'experience':
